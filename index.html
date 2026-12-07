@@ -1148,7 +1148,7 @@ function schoolDay(k){const S=scuolaOf(),d=wd(k);if(!S.giorni.includes(d))return
   if(S.alt.includes(d)){const ref=S.altRef||weekStart(today());const n=Math.round((dayNum(weekStart(k))-dayNum(weekStart(ref)))/7);return Math.abs(n)%2===0?'pomeriggio':'mattina'}
   return 'mattina'}
 /* la settimana vera (compilata la domenica) vince sulla settimana tipo */
-function schoolInfo(k){const S=scuolaOf(),via=+S.viaggio||20,w=(state.scuolaW||{})[weekStart(k)],e=w&&w[wd(k)];
+function schoolInfo(k){return{sd:'libero'};const S=scuolaOf(),via=+S.viaggio||20,w=(state.scuolaW||{})[weekStart(k)],e=w&&w[wd(k)];
   if(e){if(e.t==='no')return{sd:'libero'};const fine=tm(e.fine)??(e.t==='pom'?970:840);return{sd:e.t==='pom'?'pomeriggio':'mattina',home:fine+via,fine,set:true}}
   const sd=schoolDay(k);if(sd==='libero')return{sd};const home=sd==='pomeriggio'?(tm(S.casaPom)||990):(tm(S.casa)||860);return{sd,home,fine:home-via}}
 function ensureWeek(ws){state.scuolaW=state.scuolaW||{};if(!state.scuolaW[ws]){const w={};for(let i=0;i<7;i++){const inf=schoolInfo(addDays(ws,i));w[i]=inf.sd==='libero'?{t:'no'}:{t:inf.sd==='pomeriggio'?'pom':'mat',fine:hm(inf.fine)}}state.scuolaW[ws]=w}return state.scuolaW[ws]}
@@ -1162,7 +1162,7 @@ function schoolWeekHTML(ws){const set=!!(state.scuolaW||{})[ws],L={no:'Niente',m
 const sonnoOf=()=>Object.assign({letto:'22:30',sveglia:'06:45',svegliaLibero:'07:30',entrata:'08:00'},state.p.sonno);
 const bedMin=s=>{let t=tm(s)??1350;if(t<720)t+=1440;return t};
 /* letto della sera prima: di solito, o piu' tardi se la sera prima finivi tardi un'attivita' a orario fisso */
-function sonnoDay(k){const S=sonnoOf(),e=((state.sonnoW||{})[weekStart(k)]||{})[wd(k)]||{},school=schoolInfo(k).sd!=='libero';return{sveglia:e.sveglia||(school?S.sveglia:S.svegliaLibero),letto:e.letto||S.letto,set:!!(e.sveglia||e.letto)}}
+function sonnoDay(k){const S=sonnoOf(),e={},school=wd(k)<5;return{sveglia:e.sveglia||(school?S.sveglia:S.svegliaLibero),letto:e.letto||S.letto,set:!!(e.sveglia||e.letto)}}
 function prevBedOf(k){const pk=addDays(k,-1);let b=bedMin(sonnoDay(pk).letto);state.acts.filter(a=>!a.flex&&a.date===pk&&a.ora&&!a.oraFlex).forEach(a=>{b=Math.max(b,tm(a.ora)+(+a.min||60)+60)});return b}
 const hmB=t=>hm(t>=1440?t-1440:t);
 const nowMin=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()};
@@ -1285,8 +1285,8 @@ function totals(){let inn=0,out=0,gb=0;state.fin.moves.forEach(m=>{const a=+m.am
 
 /* ---------- UI stato ---------- */
 const ui={wiz:null,step:0,dietDate:today(),weekOff:null,finFilter:'tutti'};
-function route(){const h=(location.hash||'').slice(1);return['home','allenamento','dieta','attivita','orari','bilancio','profilo'].includes(h)?h:'home'}
-const NAV=[['home','Home','home'],['allenamento','Allenam.','gym'],['dieta','Dieta','diet'],['attivita','Attività','act'],['orari','Orari','clock'],['bilancio','Bilancio','money'],['profilo','Profilo','user']];
+function route(){const h=(location.hash||'').slice(1);return['home','allenamento','dieta','attivita','bilancio','profilo'].includes(h)?h:'home'}
+const NAV=[['home','Home','home'],['allenamento','Allenam.','gym'],['dieta','Dieta','diet'],['attivita','Attività','act'],['bilancio','Bilancio','money'],['profilo','Profilo','user']];
 function renderNav(){const r=route();$('#nav').innerHTML=NAV.map(([h,l,i])=>`<a href="#${h}" class="${r===h?'on':''}" ${r===h?'aria-current="page"':''}>${ICON[i]}<span>${l}</span></a>`).join('')}
 function renderSync(){const el=document.getElementById('sync');if(el){el.className='sync'+(remote.on?' on':'');el.innerHTML=`<i></i>${remote.on?'Salvato sul tuo account':'Salvato su questo dispositivo'}`}}
 let lastRoute=null;
@@ -1322,7 +1322,7 @@ function reminders(){
   const nextW=addDays(weekStart(t),7);
   const nextCount=state.acts.filter(a=>a.date>=nextW&&a.date<addDays(nextW,7)).length;
   const nextSchool=!!(state.scuolaW||{})[nextW];
-  if(dow===6&&h>=14&&(!nextCount||!nextSchool))out.push(['info','Pianifica la settimana','È domenica: compila scuola (giorni con il pomeriggio e a che ora esci) e attività dei prossimi 7 giorni. L\'app incastra schede, pasti e orari.','Pianifica','plan','']);
+  if(dow===6&&h>=14&&!nextCount)out.push(['info','Pianifica la settimana','È domenica: inserisci le attività dei prossimi 7 giorni. L\'app incastra schede, pasti e orari.','Pianifica','plan','']);
   return out}
 function remHTML(list){return list.map(([c,t,d,b,act,arg])=>`<div class="rem ${c==='info'?'info':''}"><span class="dot"></span><div class="grow"><b>${esc(t)}</b><div class="small muted">${esc(d)}</div></div><button class="btn sm ${c==='info'?'primary':''}" data-act="${act}" data-v="${arg}">${esc(b)}</button></div>`).join('')}
 
@@ -1538,7 +1538,7 @@ function vActs(){
   return `<div class="head"><div class="eyebrow">Attività</div><h1>${esc(label)}</h1><div class="small muted">Ogni domenica sera inserisci la settimana; puoi cambiare tutto anche il giorno stesso. La dieta si aggiorna subito.</div></div>
    <div class="row" style="margin-bottom:14px"><button class="iconbtn" data-act="act-week" data-v="-1" aria-label="Settimana prima">${ICON.left}</button><div class="grow row" style="justify-content:center"><div class="chips"><button class="chip ${ui.weekOff===0?'on':''}" data-act="act-week-set" data-v="0">Questa</button><button class="chip ${ui.weekOff===1?'on':''}" data-act="act-week-set" data-v="1">Prossima</button></div></div><button class="iconbtn" data-act="act-week" data-v="1" aria-label="Settimana dopo">${ICON.right}</button></div>
    ${prevHas?`<button class="btn block" style="margin-bottom:12px" data-act="copy-week" data-k="${ws}">${ICON.swap.replace('<svg','<svg width="16" height="16"')} Copia le attività della settimana prima</button>`:''}
-   <button class="btn block" style="margin-bottom:12px" data-act="go" data-v="orari">${ICON.clock.replace('<svg','<svg width="16" height="16"')} Scuola, sveglia e sonno: vai a Orari</button>
+   
    ${gpsQuickHTML()}
    <div class="stack">${cards}</div>
    ${gpsHistHTML()}
@@ -1980,14 +1980,7 @@ function vProfile(){
      ${p.luogo==='casa'?`<div class="eyebrow">Attrezzi a casa</div>${tog('attrezzi',ATTREZZI)}<div class="small muted">${p.attrezzi.length?'':'Nessuno selezionato: corpo libero totale.'}</div>`:''}
      <div class="eyebrow">Giorni</div>${tog('giorni',WD.map((n,i)=>[i,n]))}
      <div class="eyebrow">Durata</div>${sel('durata',[30,45,60,75,90].map(x=>[x,x+' min']))}</div>
-   <div class="card stack"><h3>Sonno tipo</h3><div class="small muted">Valgono finché non li cambi giorno per giorno in Orari.</div>
-     <div class="grid2"><label class="f">A letto alle<input id="sn-letto" type="time" value="${esc(sonnoOf().letto)}" data-bind="sonno" data-k="letto"></label><label class="f">Sveglia (scuola)<input id="sn-sv" type="time" value="${esc(sonnoOf().sveglia)}" data-bind="sonno" data-k="sveglia"></label><label class="f">Sveglia (giorni liberi)<input id="sn-svl" type="time" value="${esc(sonnoOf().svegliaLibero)}" data-bind="sonno" data-k="svegliaLibero"></label><label class="f">Entri a scuola alle<input id="sn-entr" type="time" value="${esc(sonnoOf().entrata)}" data-bind="sonno" data-k="entrata"></label></div></div>
-   <div class="card stack"><h3>Scuola: settimana tipo</h3><div class="small muted">Ogni domenica compili la settimana vera in Attività. Questa serve quando non l'hai ancora compilata. Tocca un giorno per cambiare tipo.</div>
-     <label class="f">Minuti per tornare a casa da scuola<span class="unit"><input id="scu-via" type="number" inputmode="numeric" min="0" value="${esc(scuolaOf().viaggio||20)}" data-bind="scuola" data-k="viaggio"><em>min</em></span></label>
-     <div class="list">${WDL.map((n,i)=>{const S=scuolaOf(),t=!S.giorni.includes(i)?'no':S.pom.includes(i)?'pom':S.alt.includes(i)?'alt':'mat';const L={no:'Niente scuola',mat:'Solo mattina',pom:'Anche pomeriggio',alt:'Pomeriggio a settimane alterne'};return `<div class="li"><b class="grow">${n}</b><button class="chip ${t==='no'?'':'on'}" data-act="scu-cycle" data-v="${i}">${L[t]}</button></div>`}).join('')}</div>
-     <div class="grid2"><label class="f">A casa (solo mattina)<input id="scu-casa" type="time" value="${esc(scuolaOf().casa)}" data-bind="scuola" data-k="casa"></label><label class="f">A casa (con pomeriggio)<input id="scu-casapom" type="time" value="${esc(scuolaOf().casaPom)}" data-bind="scuola" data-k="casaPom"></label><label class="f">Pranzo a scuola alle<input id="scu-pranzo" type="time" value="${esc(scuolaOf().pranzoScuola)}" data-bind="scuola" data-k="pranzoScuola"></label></div>
-     ${scuolaOf().alt.length?`<div class="row between wrapx"><span class="small">Questa settimana il pomeriggio alterno <b>${schoolDay(addDays(weekStart(today()),scuolaOf().alt[0]))==='pomeriggio'?'c\'è':'non c\'è'}</b></span><button class="btn sm" data-act="scu-flip">Inverti</button></div>`:''}</div>
-   <div class="card stack"><h3>Orari</h3><div class="small muted">L'app li usa per incastrare pasti, allenamento e attività. Se un pasto cade durante uno sforzo lo sposta da sola. Nei giorni di scuola il pranzo è appena torni a casa.</div>
+   <div class="card stack"><h3>Orari</h3><div class="small muted">L'app li usa per incastrare pasti, allenamento e attività. Se un pasto cade durante uno sforzo lo sposta da sola.</div>
      <div class="grid2">${(SLOTS[p.pasti]||SLOTS[4]).map(([t,l])=>`<label class="f">${l}<input id="o-${l}" type="time" value="${orari()[l]}" data-bind="orari" data-k="${l}"></label>`).join('')}<label class="f">Allenamento (di solito)<input id="p-oraAllen" type="time" value="${esc(p.oraAllen||'17:30')}" data-bind="p" data-k="oraAllen"></label></div></div>
    <div class="card stack"><h3>Dieta</h3><div class="eyebrow">Pasti al giorno</div>${sel('pasti',[[3,'3'],[4,'4'],[5,'5']])}
      <div class="eyebrow">Alimentazione</div>${sel('dieta',[['onnivoro','Onnivoro'],['vegetariano','Vegetariano']])}
@@ -2049,7 +2042,7 @@ document.addEventListener('click',async e=>{
    case 'diet-week':ui.dietDate=addDays(ui.dietDate,+v);render();break;
    case 'weigh':sheet(`<h2>Aggiorna peso</h2><div class="stack" style="margin-top:14px"><label class="f">Peso di oggi<span class="unit"><input id="w-peso" type="number" inputmode="decimal" step="0.1" value="${esc(state.p.peso)}"><em>kg</em></span></label><div class="small muted">Pesati al mattino, a digiuno, sempre nello stesso modo.</div><div class="row"><button class="btn" data-act="close-sheet">Annulla</button><button class="btn primary grow" data-act="w-save">Salva</button></div></div>`);break;
    case 'w-save':{const n=+$('#w-peso').value;if(n>20&&n<300){const adjMsg=autoAdjust(n);if(adjMsg)setTimeout(()=>toast(adjMsg),2400);state.p.peso=n;state.dietAt=Date.now();addPeso(n);closeSheet();save();toast('Peso salvato: dieta ricalcolata')}break}
-   case 'plan':ui.weekOff=1;location.hash='orari';render();break;
+   case 'plan':ui.weekOff=1;location.hash='attivita';render();break;
    case 'act-week':ui.weekOff+=+v;render();break;
    case 'act-week-set':ui.weekOff=+v;render();break;
    case 'add-act':actSheet(k);break;
